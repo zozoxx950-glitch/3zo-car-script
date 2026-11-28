@@ -134,13 +134,15 @@ local appliedHeight = 0
 local appliedWheelSize = 100
 local appliedWheelTrack = 0
 local appliedShocks = 0
+local lastAppliedLimiter = nil
+local lastAppliedEngine = nil
+local lastTuneCar = nil
 
 local savedMaxSpeeds = {}
 local savedSprings = {}
 local savedWheelSizes = {}
 local savedWheelOffsets = {}
 
-local lastRealSpeedKmh = 0
 local realRpm = 850
 local realGear = 1
 
@@ -175,18 +177,18 @@ local function IsWheel(part, car)
 			return true
 		end
 	end
-	for _, c in ipairs(car:GetDescendants()) do
-		if c:IsA("HingeConstraint") or c:IsA("CylindricalConstraint") then
-			if (c.Attachment0 and c.Attachment0.Parent == part) or (c.Attachment1 and c.Attachment1.Parent == part) then
-				return true
-			end
-		end
-	end
 	return false
 end
 
-local function ApplyCleanSpeedLimiter(seat, car)
+local function ApplyCleanSpeedLimiter(seat, car, force)
 	if not seat then return end
+	if not force and lastAppliedLimiter == limiterUnlocked and lastAppliedEngine == enginePct and lastTuneCar == car then
+		return
+	end
+	lastAppliedLimiter = limiterUnlocked
+	lastAppliedEngine = enginePct
+	lastTuneCar = car
+
 	if not savedMaxSpeeds[seat] then
 		savedMaxSpeeds[seat] = seat.MaxSpeed > 0 and seat.MaxSpeed or 120
 	end
@@ -298,7 +300,7 @@ local function ResetStance()
 			sp.Stiffness = info.Stiffness
 		end
 	end
-	ApplyCleanSpeedLimiter(seat, car)
+	ApplyCleanSpeedLimiter(seat, car, true)
 	return true, T("resetDone")
 end
 
@@ -339,7 +341,7 @@ local function RepairCar()
 
 	appliedHeight = 0
 	appliedShocks = 0
-	ApplyCleanSpeedLimiter(seat, car)
+	ApplyCleanSpeedLimiter(seat, car, true)
 	ApplyStanceSystem(car)
 	return true, T("repaired")
 end
@@ -852,7 +854,7 @@ end)
 local setLimiterState = addToggle(pageSpeed, "unlockLimiter", false, Color3.fromRGB(65, 105, 225), function(v)
 	limiterUnlocked = v
 	local seat, car = GetDriverSeatAndCar()
-	ApplyCleanSpeedLimiter(seat, car)
+	ApplyCleanSpeedLimiter(seat, car, true)
 end)
 
 addSlider(pageSpeed, "accel", 0, 45, 15, "", function(v) accelBoost = v / 1000 end)
@@ -906,7 +908,7 @@ end)
 addSlider(pageStance, "engineTune", 50, 250, 100, "%", function(v)
 	enginePct = v
 	local seat, car = GetDriverSeatAndCar()
-	ApplyCleanSpeedLimiter(seat, car)
+	ApplyCleanSpeedLimiter(seat, car, true)
 end)
 
 addBtn(pageStance, "resetStance", Color3.fromRGB(52, 65, 92), function()
@@ -1015,7 +1017,7 @@ UserInputService.InputBegan:Connect(function(inp, gp)
 		limiterUnlocked = not limiterUnlocked
 		setLimiterState(limiterUnlocked)
 		local seat, car = GetDriverSeatAndCar()
-		ApplyCleanSpeedLimiter(seat, car)
+		ApplyCleanSpeedLimiter(seat, car, true)
 	elseif inp.KeyCode == binds.Flight then
 		flightOn = not flightOn
 		setFlightState(flightOn)
@@ -1032,13 +1034,18 @@ UserInputService.InputBegan:Connect(function(inp, gp)
 	end
 end)
 
+local tuneCheckTimer = 0
+
 RunService.Stepped:Connect(function(_, dt)
 	local char = LocalPlayer.Character
 	local seat, car = GetDriverSeatAndCar()
 
 	if seat then
-		ApplyCleanSpeedLimiter(seat, car)
-		ApplyStanceSystem(car)
+		tuneCheckTimer += dt
+		if tuneCheckTimer >= 0.35 or lastTuneCar ~= car then
+			tuneCheckTimer = 0
+			ApplyCleanSpeedLimiter(seat, car, false)
+		end
 
 		local speed = math.floor(seat.AssemblyLinearVelocity.Magnitude * 1.1)
 		local maxSpeed = seat.MaxSpeed > 0 and seat.MaxSpeed or 120
@@ -1057,7 +1064,6 @@ RunService.Stepped:Connect(function(_, dt)
 		targetRpm = math.clamp(targetRpm, 850, 7500)
 
 		realRpm = realRpm + (targetRpm - realRpm) * math.clamp(dt * 10, 0, 1)
-		lastRealSpeedKmh = speed
 
 		local rpmNorm = math.clamp((realRpm - 850) / (7500 - 850), 0, 1)
 		local speedNorm = math.clamp(speed / math.max(maxSpeed * 1.1, 120), 0, 1)
@@ -1082,11 +1088,11 @@ RunService.Stepped:Connect(function(_, dt)
 			end
 		end
 	else
+		lastTuneCar = nil
 		appliedHeight = 0
 		appliedWheelSize = 100
 		appliedWheelTrack = 0
 		appliedShocks = 0
-		lastRealSpeedKmh = 0
 		realRpm = 850
 		realGear = 1
 		needlePivot.Rotation = -125
