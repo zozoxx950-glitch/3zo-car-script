@@ -1,0 +1,1123 @@
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local TweenService = game:GetService("TweenService")
+
+local LocalPlayer = Players.LocalPlayer
+local PlayerGui = LocalPlayer:WaitForChild("PlayerGui")
+
+local DISCORD_DISPLAY = "azozo."
+local DISCORD_URL = "https://discord.com/users/1063038830397108224"
+
+for _, name in ipairs({"Azo3zoHub", "AzoReadyHub", "AzoFixedHub", "AzoLeftSidebarHub", "AzoUltraCarHub", "AzoCleanCarHub", "AzoNeonCarHub", "LuxuryCarHub", "TabbedCarSystemGui", "CarTuningAndSettingsHub", "CustomKeybindCarHub"}) do
+	local old = PlayerGui:FindFirstChild(name)
+	if old then old:Destroy() end
+end
+
+local lang = "AR"
+
+local Dict = {
+	AR = {
+		title = "AZO STUDIO",
+		creator = "Made by 3zo • " .. DISCORD_DISPLAY,
+		openBtn = "فتح القائمة",
+		tabSpeed = "السرعة",
+		tabStance = "الوزنية",
+		tabSettings = "الإعدادات",
+		openGaugeBtn = "إظهار / إخفاء العداد",
+		unlockLimiter = "فك فصله السيارة (إزالة حد السرعة)",
+		accel = "تعزيز التسارع (W)",
+		brake = "فرامل سريعة (S)",
+		stopCar = "إيقاف السيارة فوراً",
+		flight = "طيران السيارة (WASD + E/Q)",
+		flightSpd = "سرعة الطيران",
+		repairCar = "تصليح السيارة وتعديلها",
+		resetStance = "إعادة الوزنية للافتراضي",
+		carHeight = "ارتفاع السيارة",
+		wheelSize = "مقاس الكفرات",
+		wheelTrack = "عرض / بروز الكفرات",
+		shocksTune = "المساعدات / اليايات",
+		engineTune = "قوة المكينة",
+		bindUnlock = "زر فك/تفعيل الفصلة",
+		bindStop = "زر إيقاف السيارة",
+		bindFlight = "زر تشغيل/إيقاف الطيران",
+		bindRepair = "زر تصليح السيارة",
+		bindHideMenu = "زر إغلاق/فتح المنيو",
+		pressKey = "اضغط زر...",
+		keyBtn = "[%s] تغيير",
+		langBtn = "اللغة: العربية  ⇄  English",
+		hideFullBtn = "إغلاق المنيو كامل",
+		discordBtn = DISCORD_DISPLAY,
+		discordCopiedMsg = "تم نسخ الرابط: " .. DISCORD_URL,
+		discordReadyMsg = "الرابط جاهز للنسخ بالأسفل",
+		gaugeTitle = "العداد الحقيقي (اسحب للتحريك)",
+		notInCar = "اركب مقعد السائق أولاً!",
+		stopped = "تم إيقاف السيارة!",
+		repaired = "تم تصليح السيارة!",
+		resetDone = "تمت إعادة الوزنية!"
+	},
+	EN = {
+		title = "AZO STUDIO",
+		creator = "Made by 3zo • " .. DISCORD_DISPLAY,
+		openBtn = "Open Menu",
+		tabSpeed = "Speed",
+		tabStance = "Stance",
+		tabSettings = "Settings",
+		openGaugeBtn = "Toggle Speed & RPM Gauge",
+		unlockLimiter = "Remove Speed Limiter",
+		accel = "Acceleration Boost (W)",
+		brake = "Quick Brake (S)",
+		stopCar = "Instant Stop",
+		flight = "Car Flight (WASD + E/Q)",
+		flightSpd = "Flight Speed",
+		repairCar = "Repair & Upright Car",
+		resetStance = "Reset Stance Default",
+		carHeight = "Ride Height",
+		wheelSize = "Wheel Size",
+		wheelTrack = "Wheel Track Width",
+		shocksTune = "Shocks / Springs",
+		engineTune = "Engine Power",
+		bindUnlock = "Speed Limiter Key",
+		bindStop = "Stop Key",
+		bindFlight = "Flight Toggle Key",
+		bindRepair = "Repair Key",
+		bindHideMenu = "Menu Toggle Key",
+		pressKey = "Press key...",
+		keyBtn = "[%s] Rebind",
+		langBtn = "Language: English  ⇄  العربية",
+		hideFullBtn = "Hide Full Menu",
+		discordBtn = DISCORD_DISPLAY,
+		discordCopiedMsg = "Copied link: " .. DISCORD_URL,
+		discordReadyMsg = "Link ready to copy below",
+		gaugeTitle = "Live Gauge (Drag to Move)",
+		notInCar = "Sit in a VehicleSeat first!",
+		stopped = "Vehicle stopped!",
+		repaired = "Vehicle repaired!",
+		resetDone = "Stance reset!"
+	}
+}
+
+local function T(k)
+	return (Dict[lang] and Dict[lang][k]) or Dict.AR[k]
+end
+
+local binds = {
+	UnlockLimiter = Enum.KeyCode.L,
+	Stop = Enum.KeyCode.P,
+	Flight = Enum.KeyCode.F,
+	Repair = Enum.KeyCode.R,
+	HideMenu = Enum.KeyCode.RightShift
+}
+local waitingKey = nil
+
+local function formatKey(kc)
+	if not kc then return "None" end
+	if kc == Enum.KeyCode.RightShift then return "RightShift" end
+	if kc == Enum.KeyCode.LeftShift then return "LeftShift" end
+	return kc.Name
+end
+
+local limiterUnlocked = false
+local accelBoost = 0.015
+local brakeBoost = 0.14
+local flightOn = false
+local flightSpeed = 1
+local defaultCharParent = nil
+
+local heightVal = 0
+local wheelSizePct = 100
+local wheelTrackVal = 0
+local shocksVal = 0
+local enginePct = 100
+
+local appliedHeight = 0
+local appliedWheelSize = 100
+local appliedWheelTrack = 0
+local appliedShocks = 0
+
+local savedMaxSpeeds = {}
+local savedSprings = {}
+local savedWheelSizes = {}
+local savedWheelOffsets = {}
+
+local lastRealSpeedKmh = 0
+local realRpm = 850
+local realGear = 1
+
+local function GetCarModel(desc)
+	if not desc then return nil end
+	return
+		desc:FindFirstAncestor(LocalPlayer.Name .. "'s Car") or
+		(desc:FindFirstAncestor("Body") and desc:FindFirstAncestor("Body").Parent) or
+		(desc:FindFirstAncestor("Misc") and desc:FindFirstAncestor("Misc").Parent) or
+		desc:FindFirstAncestorWhichIsA("Model")
+end
+
+local function GetDriverSeatAndCar()
+	local char = LocalPlayer.Character
+	local hum = char and char:FindFirstChildWhichIsA("Humanoid")
+	local seat = hum and hum.SeatPart
+	if seat and seat:IsA("VehicleSeat") then
+		return seat, GetCarModel(seat)
+	end
+	return nil, nil
+end
+
+local function IsWheel(part, car)
+	if not part or not part:IsA("BasePart") or not car then return false end
+	local n = part.Name:lower()
+	if n:find("wheel") or n:find("tire") or n:find("tyre") or n:find("rim") then
+		return true
+	end
+	if part.Parent then
+		local pn = part.Parent.Name:lower()
+		if pn:find("wheel") or pn:find("tire") or pn:find("tyre") then
+			return true
+		end
+	end
+	for _, c in ipairs(car:GetDescendants()) do
+		if c:IsA("HingeConstraint") or c:IsA("CylindricalConstraint") then
+			if (c.Attachment0 and c.Attachment0.Parent == part) or (c.Attachment1 and c.Attachment1.Parent == part) then
+				return true
+			end
+		end
+	end
+	return false
+end
+
+local function ApplyCleanSpeedLimiter(seat, car)
+	if not seat then return end
+	if not savedMaxSpeeds[seat] then
+		savedMaxSpeeds[seat] = seat.MaxSpeed > 0 and seat.MaxSpeed or 120
+	end
+	local factor = enginePct / 100
+	if limiterUnlocked then
+		seat.MaxSpeed = math.max(savedMaxSpeeds[seat] * 2.5, 320) * factor
+	else
+		seat.MaxSpeed = savedMaxSpeeds[seat] * factor
+	end
+	if car then
+		for _, v in ipairs(car:GetDescendants()) do
+			if v:IsA("NumberValue") or v:IsA("IntValue") then
+				local n = v.Name:lower()
+				if n == "maxspeed" or n == "topspeed" or n == "speedlimit" or n == "governor" then
+					if not savedMaxSpeeds[v] then
+						savedMaxSpeeds[v] = v.Value > 0 and v.Value or 100
+					end
+					v.Value = (limiterUnlocked and math.max(savedMaxSpeeds[v] * 2.5, 320) or savedMaxSpeeds[v]) * factor
+				elseif n == "horsepowers" or n == "torque" then
+					if not savedMaxSpeeds[v] then
+						savedMaxSpeeds[v] = v.Value > 0 and v.Value or 100
+					end
+					v.Value = savedMaxSpeeds[v] * factor
+				end
+			end
+		end
+	end
+end
+
+local function ApplyStanceSystem(car)
+	if not car then return end
+
+	local dHeight = heightVal - appliedHeight
+	if dHeight ~= 0 then
+		local piv = car:GetPivot()
+		local _, yaw, _ = piv:ToEulerAnglesYXZ()
+		pcall(function()
+			car:PivotTo(CFrame.new(piv.Position + Vector3.new(0, dHeight * 0.35, 0)) * CFrame.Angles(0, yaw, 0))
+		end)
+		appliedHeight = heightVal
+	end
+
+	if wheelSizePct ~= appliedWheelSize then
+		local scaleFactor = wheelSizePct / 100
+		for _, obj in ipairs(car:GetDescendants()) do
+			if IsWheel(obj, car) then
+				if not savedWheelSizes[obj] then
+					savedWheelSizes[obj] = obj.Size
+				end
+				obj.Size = savedWheelSizes[obj] * scaleFactor
+			end
+		end
+		appliedWheelSize = wheelSizePct
+	end
+
+	local dTrack = wheelTrackVal - appliedWheelTrack
+	if dTrack ~= 0 then
+		local center = car:GetPivot().Position
+		for _, obj in ipairs(car:GetDescendants()) do
+			if IsWheel(obj, car) then
+				if not savedWheelOffsets[obj] then
+					savedWheelOffsets[obj] = obj.CFrame
+				end
+				local side = obj.Position.X >= center.X and 1 or -1
+				obj.CFrame = obj.CFrame + Vector3.new(side * dTrack * 0.12, 0, 0)
+			end
+		end
+		appliedWheelTrack = wheelTrackVal
+	end
+
+	if shocksVal ~= appliedShocks then
+		for _, obj in ipairs(car:GetDescendants()) do
+			if obj:IsA("SpringConstraint") then
+				if not savedSprings[obj] then
+					savedSprings[obj] = {
+						FreeLength = obj.FreeLength,
+						Stiffness = obj.Stiffness
+					}
+				end
+				obj.FreeLength = math.clamp(savedSprings[obj].FreeLength + (shocksVal * 0.25), 0.2, 20)
+				obj.Stiffness = math.clamp(savedSprings[obj].Stiffness * (1 + shocksVal * 0.15), 100, 120000)
+			end
+		end
+		appliedShocks = shocksVal
+	end
+end
+
+local function ResetStance()
+	local seat, car = GetDriverSeatAndCar()
+	if not seat or not car then
+		return false, T("notInCar")
+	end
+	heightVal = 0
+	wheelSizePct = 100
+	wheelTrackVal = 0
+	shocksVal = 0
+	enginePct = 100
+	appliedHeight = 0
+	appliedWheelSize = 100
+	appliedWheelTrack = 0
+	appliedShocks = 0
+
+	for part, sz in pairs(savedWheelSizes) do
+		if part and part.Parent then part.Size = sz end
+	end
+	for sp, info in pairs(savedSprings) do
+		if sp and sp.Parent then
+			sp.FreeLength = info.FreeLength
+			sp.Stiffness = info.Stiffness
+		end
+	end
+	ApplyCleanSpeedLimiter(seat, car)
+	return true, T("resetDone")
+end
+
+local function RepairCar()
+	local seat, car = GetDriverSeatAndCar()
+	if not seat then
+		return false, T("notInCar")
+	end
+	local target = car or seat.Parent
+	local cf = (target and target:IsA("Model")) and target:GetPivot() or seat.CFrame
+	local _, yaw, _ = cf:ToEulerAnglesYXZ()
+	local upright = CFrame.new(cf.Position + Vector3.new(0, 4.5, 0)) * CFrame.Angles(0, yaw, 0)
+
+	seat.AssemblyLinearVelocity = Vector3.zero
+	seat.AssemblyAngularVelocity = Vector3.zero
+
+	if target and target:IsA("Model") then
+		pcall(function() target:PivotTo(upright) end)
+	else
+		seat.CFrame = upright
+	end
+
+	for _, obj in ipairs(target:GetDescendants()) do
+		if obj:IsA("BasePart") then
+			obj.AssemblyLinearVelocity = Vector3.zero
+			obj.AssemblyAngularVelocity = Vector3.zero
+		elseif obj:IsA("Fire") or obj:IsA("Smoke") or obj:IsA("Sparkles") then
+			obj.Enabled = false
+		elseif obj:IsA("Constraint") then
+			obj.Enabled = true
+		elseif obj:IsA("Humanoid") then
+			obj.Health = obj.MaxHealth
+		elseif (obj:IsA("NumberValue") or obj:IsA("IntValue")) and obj.Name:lower():find("health") then
+			local mx = obj.Parent and obj.Parent:FindFirstChild("Max" .. obj.Name)
+			obj.Value = mx and mx.Value or 100
+		end
+	end
+
+	appliedHeight = 0
+	appliedShocks = 0
+	ApplyCleanSpeedLimiter(seat, car)
+	ApplyStanceSystem(car)
+	return true, T("repaired")
+end
+
+local gui = Instance.new("ScreenGui")
+gui.Name = "Azo3zoHub"
+gui.ResetOnSpawn = false
+gui.IgnoreGuiInset = true
+gui.DisplayOrder = 999
+gui.Parent = PlayerGui
+
+local ACCENT = Color3.fromRGB(65, 155, 255)
+local ACCENT_BRIGHT = Color3.fromRGB(125, 200, 255)
+
+local welcomeFrame = Instance.new("Frame")
+welcomeFrame.Name = "Welcome3zoScreen"
+welcomeFrame.Size = UDim2.new(0, 380, 0, 110)
+welcomeFrame.Position = UDim2.new(0.5, -190, 0.5, -55)
+welcomeFrame.BackgroundColor3 = Color3.fromRGB(13, 18, 32)
+welcomeFrame.BackgroundTransparency = 0.02
+welcomeFrame.BorderSizePixel = 0
+welcomeFrame.ZIndex = 50
+welcomeFrame.Parent = gui
+Instance.new("UICorner", welcomeFrame).CornerRadius = UDim.new(0, 16)
+local wSt = Instance.new("UIStroke")
+wSt.Color = ACCENT
+wSt.Thickness = 2
+wSt.Parent = welcomeFrame
+
+local welcomeTitle = Instance.new("TextLabel")
+welcomeTitle.Size = UDim2.new(1, -20, 0, 42)
+welcomeTitle.Position = UDim2.new(0, 10, 0, 14)
+welcomeTitle.BackgroundTransparency = 1
+welcomeTitle.TextColor3 = Color3.fromRGB(255, 255, 255)
+welcomeTitle.Font = Enum.Font.GothamBlack
+welcomeTitle.TextSize = 22
+welcomeTitle.ZIndex = 51
+welcomeTitle.Text = "Welcome to 3zo Script"
+welcomeTitle.Parent = welcomeFrame
+
+local welcomeBy = Instance.new("TextLabel")
+welcomeBy.Size = UDim2.new(1, -20, 0, 28)
+welcomeBy.Position = UDim2.new(0, 10, 0, 58)
+welcomeBy.BackgroundTransparency = 1
+welcomeBy.TextColor3 = ACCENT_BRIGHT
+welcomeBy.Font = Enum.Font.GothamBold
+welcomeBy.TextSize = 14
+welcomeBy.ZIndex = 51
+welcomeBy.Text = "Made by 3zo"
+welcomeBy.Parent = welcomeFrame
+
+local function makeDraggable(handle, target)
+	local dragging, dragInput, dragStart, startPos = false, nil, nil, nil
+	handle.InputBegan:Connect(function(inp)
+		if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
+			dragging = true
+			dragStart = inp.Position
+			startPos = target.Position
+			inp.Changed:Connect(function()
+				if inp.UserInputState == Enum.UserInputState.End then dragging = false end
+			end)
+		end
+	end)
+	handle.InputChanged:Connect(function(inp)
+		if inp.UserInputType == Enum.UserInputType.MouseMovement or inp.UserInputType == Enum.UserInputType.Touch then
+			dragInput = inp
+		end
+	end)
+	UserInputService.InputChanged:Connect(function(inp)
+		if inp == dragInput and dragging then
+			local delta = inp.Position - dragStart
+			target.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
+		end
+	end)
+end
+
+local openBtn = Instance.new("TextButton")
+openBtn.Size = UDim2.new(0, 126, 0, 38)
+openBtn.Position = UDim2.new(0, 14, 0.35, 0)
+openBtn.BackgroundColor3 = Color3.fromRGB(15, 20, 34)
+openBtn.TextColor3 = ACCENT_BRIGHT
+openBtn.Font = Enum.Font.GothamBold
+openBtn.TextSize = 12
+openBtn.Text = T("openBtn")
+openBtn.Visible = false
+openBtn.Parent = gui
+Instance.new("UICorner", openBtn).CornerRadius = UDim.new(0, 10)
+local openSt = Instance.new("UIStroke")
+openSt.Color = ACCENT
+openSt.Thickness = 1.4
+openSt.Parent = openBtn
+
+local sidebar = Instance.new("Frame")
+sidebar.Name = "LeftSidebarMenu"
+sidebar.Size = UDim2.new(0, 355, 0, 520)
+sidebar.Position = UDim2.new(0, 14, 0.5, -260)
+sidebar.BackgroundColor3 = Color3.fromRGB(13, 17, 28)
+sidebar.BackgroundTransparency = 0.04
+sidebar.BorderSizePixel = 0
+sidebar.Visible = false
+sidebar.Parent = gui
+Instance.new("UICorner", sidebar).CornerRadius = UDim.new(0, 16)
+
+local sideSt = Instance.new("UIStroke")
+sideSt.Color = ACCENT
+sideSt.Thickness = 1.5
+sideSt.Parent = sidebar
+
+task.delay(3, function()
+	if welcomeFrame and welcomeFrame.Parent then
+		local fadeOut = TweenService:Create(welcomeFrame, TweenInfo.new(0.25, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+			BackgroundTransparency = 1
+		})
+		fadeOut:Play()
+		fadeOut.Completed:Connect(function()
+			if welcomeFrame then welcomeFrame:Destroy() end
+		end)
+	end
+	if sidebar then
+		sidebar.Visible = true
+	end
+end)
+
+local header = Instance.new("Frame")
+header.Size = UDim2.new(1, -12, 0, 52)
+header.Position = UDim2.new(0, 6, 0, 6)
+header.BackgroundColor3 = Color3.fromRGB(20, 27, 44)
+header.BorderSizePixel = 0
+header.Parent = sidebar
+Instance.new("UICorner", header).CornerRadius = UDim.new(0, 12)
+makeDraggable(header, sidebar)
+
+local titleLbl = Instance.new("TextLabel")
+titleLbl.Size = UDim2.new(1, -44, 0, 22)
+titleLbl.Position = UDim2.new(0, 12, 0, 5)
+titleLbl.BackgroundTransparency = 1
+titleLbl.TextColor3 = Color3.fromRGB(255, 255, 255)
+titleLbl.Font = Enum.Font.GothamBlack
+titleLbl.TextSize = 14
+titleLbl.TextXAlignment = Enum.TextXAlignment.Left
+titleLbl.Text = T("title")
+titleLbl.Parent = header
+
+local creatorLbl = Instance.new("TextLabel")
+creatorLbl.Size = UDim2.new(1, -44, 0, 18)
+creatorLbl.Position = UDim2.new(0, 12, 0, 28)
+creatorLbl.BackgroundTransparency = 1
+creatorLbl.TextColor3 = ACCENT_BRIGHT
+creatorLbl.Font = Enum.Font.GothamBold
+creatorLbl.TextSize = 11
+creatorLbl.TextXAlignment = Enum.TextXAlignment.Left
+creatorLbl.Text = T("creator")
+creatorLbl.Parent = header
+
+local closeBtn = Instance.new("TextButton")
+closeBtn.Size = UDim2.new(0, 26, 0, 26)
+closeBtn.Position = UDim2.new(1, -32, 0.5, -13)
+closeBtn.BackgroundColor3 = Color3.fromRGB(210, 55, 75)
+closeBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+closeBtn.Font = Enum.Font.GothamBold
+closeBtn.TextSize = 12
+closeBtn.Text = "X"
+closeBtn.Parent = header
+Instance.new("UICorner", closeBtn).CornerRadius = UDim.new(0, 8)
+
+local tabsRow = Instance.new("Frame")
+tabsRow.Size = UDim2.new(1, -16, 0, 32)
+tabsRow.Position = UDim2.new(0, 8, 0, 64)
+tabsRow.BackgroundTransparency = 1
+tabsRow.Parent = sidebar
+
+local function makeTab(text, xPos, wScale)
+	local b = Instance.new("TextButton")
+	b.Size = UDim2.new(wScale, 0, 1, 0)
+	b.Position = UDim2.new(xPos, 0, 0, 0)
+	b.BackgroundColor3 = Color3.fromRGB(20, 27, 44)
+	b.TextColor3 = Color3.fromRGB(215, 225, 240)
+	b.Font = Enum.Font.GothamBold
+	b.TextSize = 11
+	b.Text = text
+	b.Parent = tabsRow
+	Instance.new("UICorner", b).CornerRadius = UDim.new(0, 9)
+	return b
+end
+
+local tabSpeedBtn = makeTab(T("tabSpeed"), 0, 0.32)
+local tabStanceBtn = makeTab(T("tabStance"), 0.34, 0.32)
+local tabSettingsBtn = makeTab(T("tabSettings"), 0.68, 0.32)
+
+local statusBar = Instance.new("TextLabel")
+statusBar.Size = UDim2.new(1, -16, 0, 26)
+statusBar.Position = UDim2.new(0, 8, 0, 102)
+statusBar.BackgroundColor3 = Color3.fromRGB(18, 24, 38)
+statusBar.TextColor3 = ACCENT_BRIGHT
+statusBar.Font = Enum.Font.GothamBold
+statusBar.TextSize = 11
+statusBar.Text = ""
+statusBar.Parent = sidebar
+Instance.new("UICorner", statusBar).CornerRadius = UDim.new(0, 8)
+
+local function makePage()
+	local sf = Instance.new("ScrollingFrame")
+	sf.Size = UDim2.new(1, -16, 1, -140)
+	sf.Position = UDim2.new(0, 8, 0, 134)
+	sf.BackgroundTransparency = 1
+	sf.BorderSizePixel = 0
+	sf.ScrollBarThickness = 3
+	sf.ScrollBarImageColor3 = ACCENT
+	sf.CanvasSize = UDim2.new(0, 0, 0, 520)
+	sf.Visible = false
+	sf.Parent = sidebar
+	local ll = Instance.new("UIListLayout")
+	ll.Padding = UDim.new(0, 7)
+	ll.Parent = sf
+	return sf
+end
+
+local pageSpeed = makePage()
+local pageStance = makePage()
+local pageSettings = makePage()
+pageSpeed.Visible = true
+
+local gaugeFrame = Instance.new("Frame")
+gaugeFrame.Name = "SidebarCarGauge"
+gaugeFrame.Size = UDim2.new(0, 300, 0, 198)
+gaugeFrame.Position = UDim2.new(1, -320, 1, -218)
+gaugeFrame.BackgroundColor3 = Color3.fromRGB(13, 17, 28)
+gaugeFrame.BackgroundTransparency = 0.04
+gaugeFrame.BorderSizePixel = 0
+gaugeFrame.Visible = false
+gaugeFrame.Parent = gui
+Instance.new("UICorner", gaugeFrame).CornerRadius = UDim.new(0, 16)
+local gSt = Instance.new("UIStroke")
+gSt.Color = ACCENT
+gSt.Thickness = 1.5
+gSt.Parent = gaugeFrame
+
+local gaugeHeader = Instance.new("Frame")
+gaugeHeader.Size = UDim2.new(1, -10, 0, 28)
+gaugeHeader.Position = UDim2.new(0, 5, 0, 5)
+gaugeHeader.BackgroundColor3 = Color3.fromRGB(20, 27, 44)
+gaugeHeader.BorderSizePixel = 0
+gaugeHeader.Parent = gaugeFrame
+Instance.new("UICorner", gaugeHeader).CornerRadius = UDim.new(0, 10)
+makeDraggable(gaugeHeader, gaugeFrame)
+
+local gaugeTitleLbl = Instance.new("TextLabel")
+gaugeTitleLbl.Size = UDim2.new(1, -34, 1, 0)
+gaugeTitleLbl.Position = UDim2.new(0, 10, 0, 0)
+gaugeTitleLbl.BackgroundTransparency = 1
+gaugeTitleLbl.TextColor3 = Color3.fromRGB(235, 242, 250)
+gaugeTitleLbl.Font = Enum.Font.GothamBold
+gaugeTitleLbl.TextSize = 11
+gaugeTitleLbl.TextXAlignment = Enum.TextXAlignment.Left
+gaugeTitleLbl.Text = T("gaugeTitle")
+gaugeTitleLbl.Parent = gaugeHeader
+
+local closeGaugeBtn = Instance.new("TextButton")
+closeGaugeBtn.Size = UDim2.new(0, 20, 0, 20)
+closeGaugeBtn.Position = UDim2.new(1, -25, 0.5, -10)
+closeGaugeBtn.BackgroundColor3 = Color3.fromRGB(210, 55, 75)
+closeGaugeBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+closeGaugeBtn.Font = Enum.Font.GothamBold
+closeGaugeBtn.TextSize = 11
+closeGaugeBtn.Text = "X"
+closeGaugeBtn.Parent = gaugeHeader
+Instance.new("UICorner", closeGaugeBtn).CornerRadius = UDim.new(0, 6)
+
+local dialBg = Instance.new("Frame")
+dialBg.Size = UDim2.new(0, 112, 0, 112)
+dialBg.Position = UDim2.new(0, 12, 0, 40)
+dialBg.BackgroundColor3 = Color3.fromRGB(18, 25, 40)
+dialBg.BorderSizePixel = 0
+dialBg.Parent = gaugeFrame
+Instance.new("UICorner", dialBg).CornerRadius = UDim.new(1, 0)
+local dialSt = Instance.new("UIStroke")
+dialSt.Color = ACCENT
+dialSt.Thickness = 2
+dialSt.Parent = dialBg
+
+local needlePivot = Instance.new("Frame")
+needlePivot.Size = UDim2.new(0, 4, 0, 44)
+needlePivot.Position = UDim2.new(0.5, 0, 0.5, 0)
+needlePivot.AnchorPoint = Vector2.new(0.5, 0.85)
+needlePivot.BackgroundColor3 = Color3.fromRGB(255, 95, 95)
+needlePivot.BorderSizePixel = 0
+needlePivot.Rotation = -125
+needlePivot.Parent = dialBg
+Instance.new("UICorner", needlePivot).CornerRadius = UDim.new(1, 0)
+
+local centerCap = Instance.new("Frame")
+centerCap.Size = UDim2.new(0, 14, 0, 14)
+centerCap.Position = UDim2.new(0.5, -7, 0.5, -7)
+centerCap.BackgroundColor3 = Color3.fromRGB(240, 245, 255)
+centerCap.Parent = dialBg
+Instance.new("UICorner", centerCap).CornerRadius = UDim.new(1, 0)
+
+local realSpeedLbl = Instance.new("TextLabel")
+realSpeedLbl.Size = UDim2.new(0, 150, 0, 36)
+realSpeedLbl.Position = UDim2.new(0, 134, 0, 42)
+realSpeedLbl.BackgroundTransparency = 1
+realSpeedLbl.TextColor3 = Color3.fromRGB(255, 255, 255)
+realSpeedLbl.Font = Enum.Font.GothamBlack
+realSpeedLbl.TextSize = 20
+realSpeedLbl.TextXAlignment = Enum.TextXAlignment.Left
+realSpeedLbl.Text = "0 KM/H"
+realSpeedLbl.Parent = gaugeFrame
+
+local realGearLbl = Instance.new("TextLabel")
+realGearLbl.Size = UDim2.new(0, 150, 0, 22)
+realGearLbl.Position = UDim2.new(0, 134, 0, 78)
+realGearLbl.BackgroundTransparency = 1
+realGearLbl.TextColor3 = ACCENT_BRIGHT
+realGearLbl.Font = Enum.Font.GothamBold
+realGearLbl.TextSize = 13
+realGearLbl.TextXAlignment = Enum.TextXAlignment.Left
+realGearLbl.Text = "GEAR: 1"
+realGearLbl.Parent = gaugeFrame
+
+local realRpmLbl = Instance.new("TextLabel")
+realRpmLbl.Size = UDim2.new(0, 150, 0, 26)
+realRpmLbl.Position = UDim2.new(0, 134, 0, 102)
+realRpmLbl.BackgroundTransparency = 1
+realRpmLbl.TextColor3 = Color3.fromRGB(130, 200, 255)
+realRpmLbl.Font = Enum.Font.GothamBold
+realRpmLbl.TextSize = 14
+realRpmLbl.TextXAlignment = Enum.TextXAlignment.Left
+realRpmLbl.Text = "850 RPM"
+realRpmLbl.Parent = gaugeFrame
+
+local rpmBarTrack = Instance.new("Frame")
+rpmBarTrack.Size = UDim2.new(1, -24, 0, 12)
+rpmBarTrack.Position = UDim2.new(0, 12, 0, 166)
+rpmBarTrack.BackgroundColor3 = Color3.fromRGB(30, 38, 56)
+rpmBarTrack.BorderSizePixel = 0
+rpmBarTrack.Parent = gaugeFrame
+Instance.new("UICorner", rpmBarTrack).CornerRadius = UDim.new(1, 0)
+
+local rpmBarFill = Instance.new("Frame")
+rpmBarFill.Size = UDim2.new(0.06, 0, 1, 0)
+rpmBarFill.BackgroundColor3 = ACCENT
+rpmBarFill.BorderSizePixel = 0
+rpmBarFill.Parent = rpmBarTrack
+Instance.new("UICorner", rpmBarFill).CornerRadius = UDim.new(1, 0)
+
+closeGaugeBtn.MouseButton1Click:Connect(function()
+	gaugeFrame.Visible = false
+end)
+
+local refreshers = {}
+local bindBtnRefreshers = {}
+
+local function addSlider(parent, key, minV, maxV, initV, suffix, onChange)
+	local val = initV
+	local card = Instance.new("Frame")
+	card.Size = UDim2.new(1, -4, 0, 46)
+	card.BackgroundColor3 = Color3.fromRGB(19, 25, 40)
+	card.Parent = parent
+	Instance.new("UICorner", card).CornerRadius = UDim.new(0, 10)
+
+	local lbl = Instance.new("TextLabel")
+	lbl.Size = UDim2.new(1, -18, 0, 20)
+	lbl.Position = UDim2.new(0, 9, 0, 3)
+	lbl.BackgroundTransparency = 1
+	lbl.TextColor3 = Color3.fromRGB(238, 244, 252)
+	lbl.Font = Enum.Font.GothamSemibold
+	lbl.TextSize = 11
+	lbl.TextXAlignment = Enum.TextXAlignment.Left
+	lbl.Parent = card
+
+	local function upd()
+		lbl.Text = string.format("%s: %d%s", T(key), val, suffix or "")
+	end
+	upd()
+	table.insert(refreshers, upd)
+
+	local track = Instance.new("TextButton")
+	track.Size = UDim2.new(1, -18, 0, 9)
+	track.Position = UDim2.new(0, 9, 0, 28)
+	track.BackgroundColor3 = Color3.fromRGB(35, 46, 70)
+	track.Text = ""
+	track.Parent = card
+	Instance.new("UICorner", track).CornerRadius = UDim.new(1, 0)
+
+	local fill = Instance.new("Frame")
+	fill.Size = UDim2.new(math.clamp((val - minV) / (maxV - minV), 0, 1), 0, 1, 0)
+	fill.BackgroundColor3 = ACCENT
+	fill.Parent = track
+	Instance.new("UICorner", fill).CornerRadius = UDim.new(1, 0)
+
+	local sliding = false
+	local function setFromX(x)
+		local alpha = math.clamp((x - track.AbsolutePosition.X) / track.AbsoluteSize.X, 0, 1)
+		fill.Size = UDim2.new(alpha, 0, 1, 0)
+		val = math.floor(minV + alpha * (maxV - minV))
+		upd()
+		onChange(val)
+	end
+
+	track.InputBegan:Connect(function(inp)
+		if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
+			sliding = true
+			setFromX(inp.Position.X)
+		end
+	end)
+	UserInputService.InputEnded:Connect(function(inp)
+		if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
+			sliding = false
+		end
+	end)
+	UserInputService.InputChanged:Connect(function(inp)
+		if sliding and (inp.UserInputType == Enum.UserInputType.MouseMovement or inp.UserInputType == Enum.UserInputType.Touch) then
+			setFromX(inp.Position.X)
+		end
+	end)
+end
+
+local function addBtn(parent, key, bgColor, onClick)
+	local b = Instance.new("TextButton")
+	b.Size = UDim2.new(1, -4, 0, 35)
+	b.BackgroundColor3 = bgColor
+	b.TextColor3 = Color3.fromRGB(255, 255, 255)
+	b.Font = Enum.Font.GothamBold
+	b.TextSize = 11
+	b.Text = T(key)
+	b.Parent = parent
+	Instance.new("UICorner", b).CornerRadius = UDim.new(0, 10)
+	b.MouseButton1Click:Connect(onClick)
+	table.insert(refreshers, function() b.Text = T(key) end)
+	return b
+end
+
+local function addToggle(parent, key, defaultState, activeColor, onToggle)
+	local state = defaultState
+	local b = Instance.new("TextButton")
+	b.Size = UDim2.new(1, -4, 0, 35)
+	b.TextColor3 = Color3.fromRGB(255, 255, 255)
+	b.Font = Enum.Font.GothamBold
+	b.TextSize = 11
+	b.Parent = parent
+	Instance.new("UICorner", b).CornerRadius = UDim.new(0, 10)
+
+	local function upd()
+		b.BackgroundColor3 = state and activeColor or Color3.fromRGB(20, 27, 44)
+		b.Text = T(key) .. (state and " • [ON]" or " • [OFF]")
+	end
+	upd()
+	table.insert(refreshers, upd)
+
+	b.MouseButton1Click:Connect(function()
+		state = not state
+		upd()
+		onToggle(state)
+	end)
+	return function(v)
+		state = v
+		upd()
+	end
+end
+
+local function addKeybindRow(labelKey, actionName)
+	local row = Instance.new("Frame")
+	row.Size = UDim2.new(1, -4, 0, 35)
+	row.BackgroundColor3 = Color3.fromRGB(19, 25, 40)
+	row.Parent = pageSettings
+	Instance.new("UICorner", row).CornerRadius = UDim.new(0, 10)
+
+	local lbl = Instance.new("TextLabel")
+	lbl.Size = UDim2.new(0.55, -8, 1, 0)
+	lbl.Position = UDim2.new(0, 10, 0, 0)
+	lbl.BackgroundTransparency = 1
+	lbl.TextColor3 = Color3.fromRGB(238, 244, 252)
+	lbl.Font = Enum.Font.GothamSemibold
+	lbl.TextSize = 11
+	lbl.TextXAlignment = Enum.TextXAlignment.Left
+	lbl.Parent = row
+
+	local btn = Instance.new("TextButton")
+	btn.Size = UDim2.new(0.42, 0, 0, 25)
+	btn.Position = UDim2.new(0.56, 0, 0.5, -12.5)
+	btn.BackgroundColor3 = Color3.fromRGB(52, 125, 225)
+	btn.TextColor3 = Color3.fromRGB(255, 255, 255)
+	btn.Font = Enum.Font.GothamBold
+	btn.TextSize = 10
+	btn.Parent = row
+	Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 8)
+
+	local function upd()
+		lbl.Text = T(labelKey)
+		if waitingKey == actionName then
+			btn.Text = T("pressKey")
+		else
+			btn.Text = string.format(T("keyBtn"), formatKey(binds[actionName]))
+		end
+	end
+	bindBtnRefreshers[actionName] = upd
+	upd()
+	table.insert(refreshers, upd)
+
+	btn.MouseButton1Click:Connect(function()
+		waitingKey = actionName
+		for _, fn in pairs(bindBtnRefreshers) do fn() end
+	end)
+end
+
+addBtn(pageSpeed, "openGaugeBtn", Color3.fromRGB(52, 125, 225), function()
+	gaugeFrame.Visible = not gaugeFrame.Visible
+end)
+
+local setLimiterState = addToggle(pageSpeed, "unlockLimiter", false, Color3.fromRGB(65, 105, 225), function(v)
+	limiterUnlocked = v
+	local seat, car = GetDriverSeatAndCar()
+	ApplyCleanSpeedLimiter(seat, car)
+end)
+
+addSlider(pageSpeed, "accel", 0, 45, 15, "", function(v) accelBoost = v / 1000 end)
+addSlider(pageSpeed, "brake", 0, 300, 140, "", function(v) brakeBoost = v / 1000 end)
+
+addBtn(pageSpeed, "stopCar", Color3.fromRGB(195, 52, 70), function()
+	local seat = GetDriverSeatAndCar()
+	if seat then
+		seat.AssemblyLinearVelocity = Vector3.zero
+		seat.AssemblyAngularVelocity = Vector3.zero
+		statusBar.Text = T("stopped")
+	else
+		statusBar.Text = T("notInCar")
+	end
+end)
+
+local setFlightState = addToggle(pageSpeed, "flight", false, Color3.fromRGB(52, 125, 225), function(v)
+	flightOn = v
+end)
+addSlider(pageSpeed, "flightSpd", 0, 800, 100, "", function(v) flightSpeed = v / 100 end)
+
+addBtn(pageStance, "repairCar", Color3.fromRGB(52, 125, 225), function()
+	local _, msg = RepairCar()
+	statusBar.Text = msg
+end)
+
+addSlider(pageStance, "carHeight", -5, 8, 0, "", function(v)
+	heightVal = v
+	local _, car = GetDriverSeatAndCar()
+	ApplyStanceSystem(car)
+end)
+
+addSlider(pageStance, "wheelSize", 50, 200, 100, "%", function(v)
+	wheelSizePct = v
+	local _, car = GetDriverSeatAndCar()
+	ApplyStanceSystem(car)
+end)
+
+addSlider(pageStance, "wheelTrack", -6, 8, 0, "", function(v)
+	wheelTrackVal = v
+	local _, car = GetDriverSeatAndCar()
+	ApplyStanceSystem(car)
+end)
+
+addSlider(pageStance, "shocksTune", -5, 8, 0, "", function(v)
+	shocksVal = v
+	local _, car = GetDriverSeatAndCar()
+	ApplyStanceSystem(car)
+end)
+
+addSlider(pageStance, "engineTune", 50, 250, 100, "%", function(v)
+	enginePct = v
+	local seat, car = GetDriverSeatAndCar()
+	ApplyCleanSpeedLimiter(seat, car)
+end)
+
+addBtn(pageStance, "resetStance", Color3.fromRGB(52, 65, 92), function()
+	local _, msg = ResetStance()
+	statusBar.Text = msg
+end)
+
+addKeybindRow("bindHideMenu", "HideMenu")
+addKeybindRow("bindUnlock", "UnlockLimiter")
+addKeybindRow("bindFlight", "Flight")
+addKeybindRow("bindRepair", "Repair")
+addKeybindRow("bindStop", "Stop")
+
+local discordLinkBox = Instance.new("TextBox")
+discordLinkBox.Size = UDim2.new(1, -4, 0, 32)
+discordLinkBox.BackgroundColor3 = Color3.fromRGB(16, 21, 34)
+discordLinkBox.TextColor3 = ACCENT_BRIGHT
+discordLinkBox.Font = Enum.Font.GothamSemibold
+discordLinkBox.TextSize = 10
+discordLinkBox.ClearTextOnFocus = false
+discordLinkBox.TextEditable = false
+discordLinkBox.Text = DISCORD_URL
+discordLinkBox.Parent = pageSettings
+Instance.new("UICorner", discordLinkBox).CornerRadius = UDim.new(0, 9)
+
+addBtn(pageSettings, "discordBtn", Color3.fromRGB(68, 86, 175), function()
+	discordLinkBox.Text = DISCORD_URL
+	discordLinkBox:CaptureFocus()
+	local copied = false
+	pcall(function()
+		if setclipboard then
+			setclipboard(DISCORD_URL)
+			copied = true
+		end
+	end)
+	statusBar.Text = copied and T("discordCopiedMsg") or T("discordReadyMsg")
+end)
+
+addBtn(pageSettings, "langBtn", Color3.fromRGB(52, 125, 225), function()
+	lang = (lang == "AR") and "EN" or "AR"
+	titleLbl.Text = T("title")
+	creatorLbl.Text = T("creator")
+	openBtn.Text = T("openBtn")
+	tabSpeedBtn.Text = T("tabSpeed")
+	tabStanceBtn.Text = T("tabStance")
+	tabSettingsBtn.Text = T("tabSettings")
+	gaugeTitleLbl.Text = T("gaugeTitle")
+	for _, fn in ipairs(refreshers) do fn() end
+end)
+
+addBtn(pageSettings, "hideFullBtn", Color3.fromRGB(175, 45, 62), function()
+	sidebar.Visible = false
+	openBtn.Visible = false
+end)
+
+local function switchTab(idx)
+	pageSpeed.Visible = (idx == 1)
+	pageStance.Visible = (idx == 2)
+	pageSettings.Visible = (idx == 3)
+
+	local btns = {tabSpeedBtn, tabStanceBtn, tabSettingsBtn}
+	for i, b in ipairs(btns) do
+		if i == idx then
+			b.BackgroundColor3 = Color3.fromRGB(52, 125, 225)
+			b.TextColor3 = Color3.fromRGB(255, 255, 255)
+		else
+			b.BackgroundColor3 = Color3.fromRGB(20, 27, 44)
+			b.TextColor3 = Color3.fromRGB(205, 215, 230)
+		end
+	end
+end
+
+tabSpeedBtn.MouseButton1Click:Connect(function() switchTab(1) end)
+tabStanceBtn.MouseButton1Click:Connect(function() switchTab(2) end)
+tabSettingsBtn.MouseButton1Click:Connect(function() switchTab(3) end)
+
+closeBtn.MouseButton1Click:Connect(function()
+	sidebar.Visible = false
+	openBtn.Visible = true
+end)
+
+openBtn.MouseButton1Click:Connect(function()
+	sidebar.Visible = not sidebar.Visible
+end)
+
+UserInputService.InputBegan:Connect(function(inp, gp)
+	if inp.UserInputType ~= Enum.UserInputType.Keyboard then return end
+
+	if waitingKey then
+		binds[waitingKey] = inp.KeyCode
+		waitingKey = nil
+		for _, fn in pairs(bindBtnRefreshers) do fn() end
+		return
+	end
+
+	if gp then return end
+
+	if inp.KeyCode == binds.HideMenu then
+		if not openBtn.Visible then
+			openBtn.Visible = true
+			sidebar.Visible = true
+		else
+			sidebar.Visible = not sidebar.Visible
+		end
+	elseif inp.KeyCode == binds.UnlockLimiter then
+		limiterUnlocked = not limiterUnlocked
+		setLimiterState(limiterUnlocked)
+		local seat, car = GetDriverSeatAndCar()
+		ApplyCleanSpeedLimiter(seat, car)
+	elseif inp.KeyCode == binds.Flight then
+		flightOn = not flightOn
+		setFlightState(flightOn)
+	elseif inp.KeyCode == binds.Repair then
+		local _, msg = RepairCar()
+		statusBar.Text = msg
+	elseif inp.KeyCode == binds.Stop then
+		local seat = GetDriverSeatAndCar()
+		if seat then
+			seat.AssemblyLinearVelocity = Vector3.zero
+			seat.AssemblyAngularVelocity = Vector3.zero
+			statusBar.Text = T("stopped")
+		end
+	end
+end)
+
+RunService.Stepped:Connect(function(_, dt)
+	local char = LocalPlayer.Character
+	local seat, car = GetDriverSeatAndCar()
+
+	if seat then
+		ApplyCleanSpeedLimiter(seat, car)
+		ApplyStanceSystem(car)
+
+		local speed = math.floor(seat.AssemblyLinearVelocity.Magnitude * 1.1)
+		local maxSpeed = seat.MaxSpeed > 0 and seat.MaxSpeed or 120
+		local speedRatio = math.clamp(speed / maxSpeed, 0, 1)
+		realGear = math.clamp(math.floor(speedRatio * 6) + 1, 1, 6)
+
+		local gearSpan = 1 / 6
+		local gearStart = (realGear - 1) * gearSpan
+		local inGearProgress = math.clamp((speedRatio - gearStart) / gearSpan, 0, 1)
+
+		local throttleBoost = math.max(seat.Throttle, 0) * 1400
+		local targetRpm = 1000 + (inGearProgress * 5800) + (throttleBoost * (1 - inGearProgress * 0.5))
+		if speed < 2 and seat.Throttle <= 0 then
+			targetRpm = 850
+		end
+		targetRpm = math.clamp(targetRpm, 850, 7500)
+
+		realRpm = realRpm + (targetRpm - realRpm) * math.clamp(dt * 10, 0, 1)
+		lastRealSpeedKmh = speed
+
+		local rpmNorm = math.clamp((realRpm - 850) / (7500 - 850), 0, 1)
+		local speedNorm = math.clamp(speed / math.max(maxSpeed * 1.1, 120), 0, 1)
+
+		needlePivot.Rotation = -125 + (speedNorm * 250)
+		realSpeedLbl.Text = string.format("%d KM/H", speed)
+		realGearLbl.Text = string.format("GEAR: %d", realGear)
+		realRpmLbl.Text = string.format("%d RPM", math.floor(realRpm))
+		rpmBarFill.Size = UDim2.new(math.max(rpmNorm, 0.05), 0, 1, 0)
+		rpmBarFill.BackgroundColor3 = rpmNorm > 0.85 and Color3.fromRGB(235, 75, 75) or ACCENT
+
+		if not statusBar.Text:find("discord%.com") then
+			statusBar.Text = string.format("%d KM/H • %d RPM • G%d", speed, math.floor(realRpm), realGear)
+		end
+
+		if not UserInputService:GetFocusedTextBox() then
+			if UserInputService:IsKeyDown(Enum.KeyCode.W) and accelBoost > 0 then
+				seat.AssemblyLinearVelocity *= Vector3.new(1 + accelBoost, 1, 1 + accelBoost)
+			end
+			if UserInputService:IsKeyDown(Enum.KeyCode.S) and brakeBoost > 0 then
+				seat.AssemblyLinearVelocity *= Vector3.new(1 - brakeBoost, 1, 1 - brakeBoost)
+			end
+		end
+	else
+		appliedHeight = 0
+		appliedWheelSize = 100
+		appliedWheelTrack = 0
+		appliedShocks = 0
+		lastRealSpeedKmh = 0
+		realRpm = 850
+		realGear = 1
+		needlePivot.Rotation = -125
+		realSpeedLbl.Text = "0 KM/H"
+		realGearLbl.Text = "GEAR: 1"
+		realRpmLbl.Text = "850 RPM"
+		rpmBarFill.Size = UDim2.new(0.05, 0, 1, 0)
+		if not statusBar.Text:find("discord%.com") then
+			statusBar.Text = T("notInCar")
+		end
+	end
+
+	if flightOn and char and seat and car and car:IsA("Model") then
+		char.Parent = car
+		if not car.PrimaryPart then
+			car.PrimaryPart = (seat.Parent == car) and seat or car:FindFirstChildWhichIsA("BasePart")
+		end
+		local piv = car:GetPivot()
+		local move = Vector3.zero
+		if not UserInputService:GetFocusedTextBox() then
+			move = Vector3.new(
+				(UserInputService:IsKeyDown(Enum.KeyCode.D) and flightSpeed) or (UserInputService:IsKeyDown(Enum.KeyCode.A) and -flightSpeed) or 0,
+				(UserInputService:IsKeyDown(Enum.KeyCode.E) and flightSpeed / 2) or (UserInputService:IsKeyDown(Enum.KeyCode.Q) and -flightSpeed / 2) or 0,
+				(UserInputService:IsKeyDown(Enum.KeyCode.S) and flightSpeed) or (UserInputService:IsKeyDown(Enum.KeyCode.W) and -flightSpeed) or 0
+			)
+		end
+		car:PivotTo(CFrame.new(piv.Position, piv.Position + workspace.CurrentCamera.CFrame.LookVector) * CFrame.new(move))
+		seat.AssemblyLinearVelocity = Vector3.zero
+		seat.AssemblyAngularVelocity = Vector3.zero
+	elseif char then
+		char.Parent = defaultCharParent or char.Parent
+		defaultCharParent = char.Parent
+	end
+end)
